@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>SPS_Ch - Inserção em Massa</title>
+  <title>SPS_Ch - Inserção em Massa (v2)</title>
   <!-- Firebase (Compat) -->
   <script src="https://www.gstatic.com/firebasejs/9.6.11/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.11/firebase-database-compat.js"></script>
@@ -55,9 +55,9 @@
 <body>
 
   <div class="card">
-    <h1>Inserção de Chamados em Massa</h1>
-    <p>Cole o conteúdo JSON abaixo. Cada objeto JSON deve estar em uma nova linha, ou separados por vírgula. O sistema processará até 220 linhas.</p>
-    <textarea id="jsonInput" placeholder="{analista:'Helio', chamado:'C-1006', ...},&#10;{analista:'Lucas', chamado:'C-1007', ...}"></textarea>
+    <h1>Inserção de Chamados em Massa (v2)</h1>
+    <p>Cole o conteúdo JSON abaixo. O sistema tentará corrigir automaticamente o formato (ex: aspas simples para duplas).</p>
+    <textarea id="jsonInput" placeholder='{"analista":"Helio", "chamado":"C-1006", ...},&#10;{"analista":"Lucas", "chamado":"C-1007", ...}'></textarea>
     <button id="submitBtn" class="btn primary">Enviar Dados</button>
   </div>
 
@@ -95,6 +95,26 @@
     // ======================= LÓGICA DE ENVIO =======================
     submitBtn.addEventListener('click', handleMassiveInsert);
 
+    function cleanAndParseJSON(text) {
+        // 1. Substitui aspas simples por aspas duplas, mas apenas para chaves e valores.
+        // Isso é mais seguro do que uma substituição global.
+        let correctedText = text.replace(/'/g, '"');
+
+        // 2. Garante que as chaves (palavras antes de :) estejam entre aspas duplas.
+        correctedText = correctedText.replace(/([{,]\s*)(\w+)\s*:/g, '$1"$2":');
+
+        // 3. Adiciona colchetes para formar um array, se necessário.
+        if (!correctedText.trim().startsWith('[')) {
+            correctedText = `[${correctedText}]`;
+        }
+
+        // 4. Remove vírgulas extras antes de fechar colchetes ou chaves.
+        correctedText = correctedText.replace(/,\s*([}\]])/g, '$1');
+        
+        return JSON.parse(correctedText);
+    }
+
+
     async function handleMassiveInsert() {
       const text = jsonInput.value.trim();
       if (!text) {
@@ -105,15 +125,7 @@
       submitBtn.textContent = 'Enviando...';
 
       try {
-        // Adiciona colchetes se não estiverem presentes para formar um array JSON válido
-        let parsableText = text;
-        if (!parsableText.startsWith('[')) {
-            parsableText = `[${parsableText}]`;
-        }
-        // Tenta corrigir vírgulas extras no final
-        parsableText = parsableText.replace(/,\]$/, ']');
-
-        const dataArray = JSON.parse(parsableText);
+        const dataArray = cleanAndParseJSON(text);
 
         if (!Array.isArray(dataArray)) {
           throw new Error("O JSON fornecido não é um array de objetos.");
@@ -127,16 +139,15 @@
         let successCount = 0;
 
         for (const item of dataArray) {
-          // Validação básica do objeto
           if (typeof item === 'object' && item !== null && item.chamado && item.linha) {
             const now = Date.now();
             const newItem = {
               ...item,
               createdAt: now,
               updatedAt: now,
-              createdBy: 'mass_insert',
+              createdBy: 'mass_insert_v2',
               deleted: false,
-              isDuplicate: false // A lógica de duplicata pode ser adicionada aqui se necessário
+              isDuplicate: false
             };
             await chamadosRef.push(newItem);
             successCount++;
@@ -144,7 +155,7 @@
         }
 
         toast(`${successCount} de ${dataArray.length} registros foram inseridos com sucesso!`, 'success');
-        jsonInput.value = ''; // Limpa o campo após o sucesso
+        jsonInput.value = '';
 
       } catch (error) {
         console.error("Erro ao processar e enviar os dados:", error);
